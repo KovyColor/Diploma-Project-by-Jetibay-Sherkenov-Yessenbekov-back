@@ -9,7 +9,7 @@
 
 > ### Correction — 11 December 2026 (tag)
 >
-> This note originally said that no tag had been created and that none should be created before the supervisor's final check. **That is no longer true.** After this note was written, a **lightweight** tag `prob-period-1` was pushed to the repository, pointing to commit `<commit — to fill in>` (`git rev-list -n 1 prob-period-1`). It was created:
+> This note originally said that no tag had been created and that none should be created before the supervisor's final check. **That is no longer true.** After this note was written, a **lightweight** tag `prob-period-1` was pushed to the repository, pointing to commit [`73a9a0e`](https://github.com/iloveeroha/Diploma-Project-by-Jetibay-Sherkenov-Yessenbekov/commit/73a9a0e1a99b929d12e45e56dc7dcfa02e9db95c) ("Add files via upload", 24.10.2026 16:22; checked with `git ls-remote --tags` on 11.12.2026). It was created:
 >
 > - against the R2 verdict ("Not ready", accepted commit: none) and decision D-08;
 > - against this note's own "Checkpoint tag restriction" (§E);
