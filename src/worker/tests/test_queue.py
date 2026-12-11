@@ -1,3 +1,4 @@
+import json
 import threading
 from pathlib import Path
 
@@ -39,9 +40,13 @@ def test_status_changes_are_notified(db, media_dir, enqueue) -> None:
     with psycopg.connect(DATABASE_URL, autocommit=True) as listener:
         listener.execute(f"LISTEN {queue.MEETING_EVENTS}")
         process_one(db, FakeTranscriber(), media_dir, "w1")
-        statuses = [n.payload for n in listener.notifies(timeout=2, stop_after=2)]
-    assert [f'"meeting_id": "{mid}"' in p for p in statuses] == [True, True]
-    assert '"processing"' in statuses[0] and '"done"' in statuses[1]
+        events = [json.loads(n.payload) for n in listener.notifies(timeout=2, stop_after=2)]
+    assert [e["meeting_id"] for e in events] == [mid, mid]
+    assert events[0]["status"] == "processing" and events[0]["asr_status"] == "running"
+    assert events[1]["status"] == "done" and events[1]["asr_status"] == "done"
+    # No diarizer configured: the stage says so instead of pretending.
+    assert events[1]["diarization_status"] == "not_configured"
+    assert events[1]["analysis_status"] == "not_started"
 
 
 def test_concurrent_workers_never_take_the_same_job(db, enqueue) -> None:
@@ -105,3 +110,19 @@ def test_stale_running_jobs_are_requeued(db, enqueue) -> None:
     assert queue.requeue_stale(db, stale_after_s=600) == 1
     job = queue.claim(db, "w2")
     assert job is not None and job.id == jid and job.attempts == 2
+
+
+def test_permanent_failure_marks_asr_failed_and_skips_later_stages(db, media_dir, enqueue) -> None:
+    mid, _ = enqueue()
+    process_one(db, _Failing(EngineError("bad_audio")), media_dir, "w1")
+    row = db.execute(
+        "SELECT asr_status, diarization_status FROM meetings WHERE id=%s", (mid,)
+    ).fetchone()
+    assert row == ("failed", "skipped")
+
+
+def test_heartbeat_upserts_worker_row(db) -> None:
+    queue.heartbeat(db, "w1", {"asr": {"engine": "fake", "status": "ok"}})
+    queue.heartbeat(db, "w1", {"asr": {"engine": "fake", "status": "degraded"}})
+    rows = db.execute("SELECT id, engines FROM workers").fetchall()
+    assert rows == [("w1", {"asr": {"engine": "fake", "status": "degraded"}})]

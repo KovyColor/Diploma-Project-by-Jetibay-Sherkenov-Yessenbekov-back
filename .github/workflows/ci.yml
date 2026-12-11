@@ -34,16 +34,19 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install -e "src/api[dev]" -e "src/worker[dev]"
+      - run: pip install -e "src/api[dev]" -e "src/worker[dev]" -e "src/diarization[dev]"
       - name: Lint
         run: |
-          ruff check src/api src/worker tests
-          ruff format --check src/api src/worker tests
+          ruff check src/api src/worker src/diarization tests
+          ruff format --check src/api src/worker src/diarization tests
       - name: API tests
         working-directory: src/api
         run: pytest -q
       - name: Worker tests
         working-directory: src/worker
+        run: pytest -q
+      - name: Diarization service tests (fake pipeline, no torch)
+        working-directory: src/diarization
         run: pytest -q
 
   web:

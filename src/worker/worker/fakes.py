@@ -9,7 +9,7 @@ import time
 import wave
 from pathlib import Path
 
-from worker.ports import EngineError, Transcription, TranscriptSegment
+from worker.ports import Diarization, EngineError, SpeakerTurn, Transcription, TranscriptSegment
 
 _PHRASES = [
     ("ru", "Фиктивный ASR: здесь будет распознанная речь."),
@@ -60,3 +60,31 @@ class FakeTranscriber:
         if self.delay_s:
             time.sleep(self.delay_s)
         return Transcription(segments, duration, self.engine, self.model)
+
+
+class FakeDiarizer:
+    """Deterministic fake of the pyannote service: speakers alternate every
+    ``turn_ms`` with a short overlap-free pause, so the alignment code in
+    speakers.py is exercised end to end without a GPU or model weights."""
+
+    engine = "fake"
+    model = "fake-diarization-v1"
+
+    def __init__(self, turn_ms: int = 7000, speakers: int = 2) -> None:
+        self.turn_ms = turn_ms
+        self.speakers = speakers
+
+    def diarize(self, audio_path: Path, relative_path: str) -> Diarization:
+        if not audio_path.is_file():
+            raise EngineError("media_missing")
+        duration = max(audio_duration_ms(audio_path), 1)
+        turns = [
+            SpeakerTurn(
+                start, min(start + self.turn_ms, duration), f"SPEAKER_{i % self.speakers:02d}"
+            )
+            for i, start in enumerate(range(0, duration, self.turn_ms))
+        ]
+        return Diarization(turns, self.engine, self.model)
+
+    def health(self) -> str:
+        return "ok"
