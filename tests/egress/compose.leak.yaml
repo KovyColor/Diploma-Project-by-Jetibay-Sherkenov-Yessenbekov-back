@@ -1,0 +1,8 @@
+# Deliberately broken topology for the negative test in CI:
+#   docker compose -f compose.yaml -f tests/egress/compose.leak.yaml up -d
+# With it, tests/egress/check_egress.sh MUST fail.
+networks:
+  app:
+    internal: false
+  ai:
+    internal: false

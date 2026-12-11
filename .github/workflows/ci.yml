@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: API and worker (lint + tests on PostgreSQL 18)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: meetings
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app -d meetings"
+          --health-interval 3s --health-timeout 3s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://app:app@localhost:5432/meetings
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e "src/api[dev]" -e "src/worker[dev]"
+      - name: Lint
+        run: |
+          ruff check src/api src/worker tests
+          ruff format --check src/api src/worker tests
+      - name: API tests
+        working-directory: src/api
+        run: pytest -q
+      - name: Worker tests
+        working-directory: src/worker
+        run: pytest -q
+
+  web:
+    name: Web (type check, unit tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  compose:
+    name: Docker Compose end-to-end + zero-egress
+    runs-on: ubuntu-latest
+    needs: [python, web]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build images
+        run: docker compose build
+      - name: Start the stack
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: End-to-end smoke test (upload → queue → worker → transcript)
+        run: python3 tests/e2e/smoke.py --base-url http://127.0.0.1:8080
+      - name: Zero-egress check (with negative control)
+        run: tests/egress/check_egress.sh
+      - name: Logs
+        if: always()
+        run: docker compose logs --no-color
+      - name: Negative test – the check must FAIL on a leaky topology
+        run: |
+          docker compose down
+          docker compose -f compose.yaml -f tests/egress/compose.leak.yaml up -d --wait --wait-timeout 180
+          if tests/egress/check_egress.sh; then
+            echo "::error::egress check passed on a topology with internet access"
+            exit 1
+          fi
+          echo "egress check correctly failed on the leaky topology"
+      - name: Tear down
+        if: always()
+        run: docker compose -f compose.yaml -f tests/egress/compose.leak.yaml down -v

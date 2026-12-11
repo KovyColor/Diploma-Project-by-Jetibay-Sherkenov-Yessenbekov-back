@@ -1,0 +1,86 @@
+# Local AI Meeting Assistant: walking skeleton.
+#   browser -> web (Caddy + React SPA) -> api (FastAPI) -> db (PostgreSQL 18, also the job queue)
+#   worker (fake ASR) claims jobs with FOR UPDATE SKIP LOCKED and writes the transcript.
+#
+# Networks (docs/07 §1.1, supervisor correction G-06):
+#   edge  - the only non-internal network; only the web proxy is attached, to publish a port.
+#   app   - internal: web, api, db, worker.
+#   ai    - internal: worker (and later the local LLM runtime).
+# The worker is attached to BOTH app and ai: it needs PostgreSQL and the media volume (app),
+# and it will call the LLM runtime (ai). Neither network has a route to the internet.
+# tests/egress/check_egress.sh proves it.
+
+name: meeting-assistant
+
+x-db-env: &db-env
+  POSTGRES_USER: ${POSTGRES_USER:-app}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+  POSTGRES_DB: ${POSTGRES_DB:-meetings}
+
+x-database-url: &database-url
+  DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-meetings}
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment: *db-env
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks: [app]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./src
+      dockerfile: api/Dockerfile
+    environment:
+      <<: *database-url
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-524288000}
+    volumes:
+      - media:/data/media
+    networks: [app]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./src/worker
+    environment:
+      <<: *database-url
+      FAKE_ASR_DELAY_S: ${FAKE_ASR_DELAY_S:-1.0}
+    volumes:
+      - media:/data/media:ro
+    networks: [app, ai]
+    depends_on:
+      api:
+        condition: service_healthy   # the API applies the migrations
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./src/web
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+    networks: [edge, app]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  edge: {}
+  app:
+    internal: true
+  ai:
+    internal: true
+
+volumes:
+  pgdata: {}
+  media: {}
