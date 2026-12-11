@@ -1,0 +1,34 @@
+%% 07-03 Components (draft) — Local AI Meeting Assistant
+%% Networks per ADR-002: edge (bridge), app (internal), ai (internal).
+%% Caddy is on edge and app; the API only on app; the worker on BOTH app and ai; the LLM only on ai.
+flowchart TB
+    browser["Web client (React SPA, WEB-01…WEB-13)<br/>in the user's browser"]
+
+    subgraph edge["network: edge"]
+        caddy["Caddy reverse proxy (INF-02)<br/>TLS, security headers, body size cap<br/><i>attached to edge and app; only published ports</i>"]
+    end
+
+    subgraph app["network: app (internal: true)"]
+        api["API — FastAPI (API-01…API-14)<br/>auth & roles · media upload · meetings · jobs/SSE<br/>transcripts · action items · export · audit · retention<br/>rate limiting (NFR-08)"]
+        db[("PostgreSQL<br/>data · jobs queue · audit_log · sessions")]
+        files[("File storage volume<br/>original audio, normalised WAV")]
+    end
+
+    subgraph ai["network: ai (internal: true)"]
+        llm["LLM runtime — Ollama / llama.cpp<br/>local models only"]
+    end
+
+    subgraph both["worker container — attached to networks app AND ai"]
+        worker["AI worker (WRK-01…WRK-14)<br/>runner · preprocess · VAD · ASR (faster-whisper)<br/>diarization (pyannote 4.x) · alignment · chunking<br/>extract · validate (WRK-11) · summarise"]
+    end
+
+    browser -- "HTTPS 443" --> caddy
+    caddy -- "HTTP /api, SSE" --> api
+    api -- "SQL; INSERT job in same txn;<br/>LISTEN for progress" --> db
+    api -- "stream write / read audio" --> files
+    worker -- "claim job: SELECT … FOR UPDATE SKIP LOCKED;<br/>write results; NOTIFY progress" --> db
+    worker -- "read audio" --> files
+    worker -- "HTTP: prompt + JSON schema" --> llm
+
+    both == "network attachment: app" === app
+    both == "network attachment: ai" === ai
