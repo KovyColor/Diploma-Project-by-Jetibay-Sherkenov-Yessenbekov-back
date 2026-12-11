@@ -1,0 +1,34 @@
+# INF-02: edge reverse proxy. Plain HTTP on :80 for the local skeleton;
+# TLS (internal CA or the organisation's certificate) comes with deployment.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; object-src 'none'; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 500MB
+		}
+		reverse_proxy api:8000 {
+			# Server-Sent Events must not be buffered.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

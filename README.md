@@ -60,7 +60,15 @@ eval/        evaluation scripts and spikes (no raw recordings)
 ```
 
 ## Setup, run and test
-<!-- Fill in as soon as runnable code exists. -->
+A walking skeleton runs end to end: upload → PostgreSQL queue → worker with a fake ASR → transcript in the UI. Details: [src/README.md](src/README.md).
+
+```bash
+cp .env.example .env
+docker compose up -d --build --wait      # UI on http://127.0.0.1:8080
+python3 tests/e2e/smoke.py               # end-to-end test
+tests/egress/check_egress.sh             # zero-egress test (with negative control)
+```
+CI (`.github/workflows/ci.yml`) runs lint, unit tests, the end-to-end test and the egress test on every pull request.
 
 ## Use of AI tools
 Declared in [AI_USAGE.md](AI_USAGE.md) (AITU Academic Policy, §50–53).
