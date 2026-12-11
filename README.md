@@ -6,6 +6,8 @@ Group diploma project, Astana IT University, School of Software Engineering, 202
 
 **Topic:** Development of a Local AI-Based System for Automated Transcription, Summarization, and Action-Item Extraction from Corporate Meetings.
 
+**Official Kazakh topic:** Кеңестерді транскрипциялау мен тапсырмаларды автоматтандыруға арналған жергілікті ЖИ жүйесін әзірлеу
+
 **Official Russian topic:** Разработка локальной системы на основе искусственного интеллекта для автоматической транскрибации, суммаризации корпоративных совещаний и выделения поручений
 
 ## Problem statement

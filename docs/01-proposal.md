@@ -4,7 +4,7 @@
 |---|---|
 | Title (EN) | Development of a Local AI-Based System for Automated Transcription, Summarization, and Action-Item Extraction from Corporate Meetings |
 | Title (RU) | Разработка локальной системы на основе искусственного интеллекта для автоматической транскрибации, суммаризации корпоративных совещаний и выделения поручений |
-| Title (KZ) | *To be added from the official AITU topic list (D-04).* |
+| Title (KZ) | Кеңестерді транскрипциялау мен тапсырмаларды автоматтандыруға арналған жергілікті ЖИ жүйесін әзірлеу |
 | Product name | Local AI Meeting Assistant |
 | Team (Team 4) | Yerassyl Jetibay, SE-2433, Track A — Platform & Data · Assanali Yessenbekov, SE-2416, Track B — UX & Quality · Zhanassyl Sherkenov, SE-2433, Track C — Local AI |
 | Supervisor | Almas Ospanov, Senior Lecturer, School of Software Engineering, Astana IT University |
