@@ -1,0 +1,28 @@
+%% 07-02 Use cases — Local AI Meeting Assistant
+%% Mermaid has no UML use-case notation; actors are stadium shapes, use cases are rounded boxes.
+%% Actors: Member on the left; Viewer, Administrator, Auditor on the right. Roles follow 06 §1; use-case IDs and FR IDs follow 06 §2.
+flowchart LR
+    member(["Member"])
+    viewer(["Viewer"])
+    admin(["Administrator"])
+    auditor(["Auditor"])
+
+    subgraph sys["Local AI Meeting Assistant — every use case requires UC-00 Sign in (FR-14)"]
+        direction TB
+        uc1("UC-01 Upload recording with consent<br/>FR-01, FR-02")
+        uc2("UC-02 Record in browser<br/>FR-03, FR-02")
+        uc3("UC-03 Monitor, cancel, retry processing<br/>FR-07, FR-08")
+        uc4("UC-04 Review and edit transcript<br/>FR-04–FR-06, FR-09")
+        uc5("UC-05 Review action items with quote playback<br/>FR-10, FR-11, FR-20")
+        uc6("UC-06 Read summary<br/>FR-12, FR-20")
+        uc7("UC-07 Export minutes<br/>FR-13, FR-20")
+        uc8("UC-08 Search meetings<br/>FR-19")
+        uc9("UC-09 Manage users, roles, workspaces<br/>FR-15, FR-16")
+        uc10("UC-10 Set retention / delete meeting<br/>FR-17")
+        uc11("UC-11 Inspect audit log<br/>FR-18")
+    end
+
+    member --- uc1 & uc2 & uc3 & uc4 & uc5 & uc6 & uc7 & uc8 & uc10
+    uc4 & uc6 & uc7 & uc8 --- viewer
+    uc9 & uc10 & uc11 --- admin
+    uc11 --- auditor

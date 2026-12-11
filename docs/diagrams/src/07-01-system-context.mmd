@@ -1,0 +1,24 @@
+%% 07-01 System context — Local AI Meeting Assistant
+%% Source of truth for the context diagram; export: ../export/07-01-system-context.{svg,pdf}
+flowchart LR
+    member(["Member<br/>(organiser / secretary)"])
+    viewer(["Viewer<br/>(participant)"])
+    admin(["Administrator<br/>(IT)"])
+    auditor(["Auditor<br/>(compliance)"])
+
+    subgraph org["Organisation's network — trust boundary"]
+        direction TB
+        sys["<b>Local AI Meeting Assistant</b><br/>single server, Docker Compose<br/>transcription · diarization · action items · export"]
+        idp[("Organisation file shares /<br/>e-mail (outside the system;<br/>users move exported files)")]
+    end
+
+    internet{{"Internet / cloud AI services"}}
+    hf[["Hugging Face model hub<br/>(installation only)"]]
+
+    member -- "HTTPS: upload with consent,<br/>review, accept items, export" --> sys
+    viewer -- "HTTPS: read, play, export" --> sys
+    admin -- "HTTPS: users, roles, retention" --> sys
+    auditor -- "HTTPS: audit log (read-only)" --> sys
+    sys -. "exported DOCX / MD" .-> idp
+    hf -. "model weights, once, by the<br/>models-init job (ADR-002)" .-> sys
+    sys -- "no runtime traffic<br/>(NFR-01, tested by SEC-01)" --x internet
