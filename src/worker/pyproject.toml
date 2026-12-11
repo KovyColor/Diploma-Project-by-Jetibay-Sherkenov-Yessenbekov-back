@@ -9,7 +9,7 @@ dependencies = ["psycopg[binary]==3.3.10"]
 dev = ["pytest==9.2.0", "ruff==0.17.7"]
 
 [tool.setuptools]
-packages = ["worker"]
+packages = ["worker", "worker.adapters"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

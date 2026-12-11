@@ -5,7 +5,9 @@
 # Networks (docs/07 §1.1, supervisor correction G-06):
 #   edge  - the only non-internal network; only the web proxy is attached, to publish a port.
 #   app   - internal: web, api, db, worker.
-#   ai    - internal: worker (and later the local LLM runtime).
+#   ai    - internal: worker, diarization (profile "ai"), later the local LLM runtime.
+#   install - NOT internal; only the one-off models-init job (profile "models") that
+#           downloads model weights at installation time (ADR-002). Never running in operation.
 # The worker is attached to BOTH app and ai: it needs PostgreSQL and the media volume (app),
 # and it will call the LLM runtime (ai). Neither network has a route to the internet.
 # tests/egress/check_egress.sh proves it.
@@ -55,6 +57,15 @@ services:
     environment:
       <<: *database-url
       FAKE_ASR_DELAY_S: ${FAKE_ASR_DELAY_S:-1.0}
+      # none | fake | http (the pyannote service below, needs --profile ai)
+      DIARIZER: ${DIARIZER:-fake}
+      DIARIZATION_URL: http://diarization:8091
+      DIARIZATION_MIN_SPEAKERS: ${DIARIZATION_MIN_SPEAKERS:-}
+      DIARIZATION_MAX_SPEAKERS: ${DIARIZATION_MAX_SPEAKERS:-}
+      # Local LLM runtime with an OpenAI-compatible API (e.g. Ollama on the ai network).
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      HEARTBEAT_S: ${HEARTBEAT_S:-30}
     volumes:
       - media:/data/media:ro
     networks: [app, ai]
@@ -62,6 +73,40 @@ services:
       api:
         condition: service_healthy   # the API applies the migrations
     restart: unless-stopped
+
+  # Speaker diarization (pyannote.audio 4.x). Heavy image, so it is opt-in:
+  #   docker compose --profile ai up   (and DIARIZER=http for the worker)
+  diarization:
+    profiles: [ai]
+    build:
+      context: ./src/diarization
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+    environment:
+      HF_HUB_OFFLINE: "1"
+      PYANNOTE_METRICS_ENABLED: "false"
+    volumes:
+      - media:/data/media:ro
+      - hf-cache:/models/hf   # read at runtime; huggingface_hub may write lock files
+    networks: [ai]
+    restart: unless-stopped
+
+  # One-off download of model weights at installation time (ADR-002):
+  #   HF_TOKEN=... docker compose --profile models run --rm models-init
+  models-init:
+    profiles: [models]
+    build:
+      context: ./src/diarization
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+    command: ["python", "-m", "diarization.download"]
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      PYANNOTE_METRICS_ENABLED: "false"
+    volumes:
+      - hf-cache:/models/hf
+    networks: [install]
+    restart: "no"
 
   web:
     build:
@@ -80,7 +125,9 @@ networks:
     internal: true
   ai:
     internal: true
+  install: {}
 
 volumes:
   pgdata: {}
   media: {}
+  hf-cache: {}

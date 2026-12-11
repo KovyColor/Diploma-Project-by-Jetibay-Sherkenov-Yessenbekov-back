@@ -22,3 +22,10 @@ button.link { background: none; color: #0a66c2; padding: 0; text-align: left; }
 .transcript li { display: grid; grid-template-columns: 7.5rem 7rem 1fr; gap: .5rem;
   padding: .3rem 0; }
 .transcript time { color: #6e6e73; font-variant-numeric: tabular-nums; }
+
+.stages { list-style: none; padding: 0; margin: 0.5rem 0 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; font-size: 0.9rem; }
+.stage span { font-weight: 600; }
+.stage.done span { color: #1a7f37; }
+.stage.failed span { color: #b42318; }
+.stage.running span, .stage.pending span { color: #9a6700; }
+.stage.not_started span, .stage.not_configured span, .stage.skipped span { color: #6e7781; }

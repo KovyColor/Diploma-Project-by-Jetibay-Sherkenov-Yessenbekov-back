@@ -1,0 +1,24 @@
+[project]
+name = "meeting-assistant-diarization"
+version = "0.1.0"
+description = "Local speaker diarization service (pyannote.audio 4.x), offline"
+requires-python = ">=3.12"
+dependencies = ["fastapi==0.167.0", "uvicorn==0.56.0"]
+
+[project.optional-dependencies]
+# The real engine. Not installed in CI: torch is large and the model is gated.
+model = ["pyannote.audio==4.2.0"]
+dev = ["pytest==9.2.0", "httpx==0.29.0", "ruff==0.17.7"]
+
+[tool.setuptools]
+packages = ["diarization"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

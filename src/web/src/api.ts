@@ -1,6 +1,10 @@
 // Thin client for the FastAPI backend (see /api/openapi.json).
 
 export type Status = "queued" | "processing" | "done" | "failed";
+export type StageStatus =
+  | "not_started" | "pending" | "running" | "done" | "failed" | "skipped" | "not_configured";
+export const STAGES = ["asr", "diarization", "analysis"] as const;
+export type Stage = (typeof STAGES)[number];
 
 export interface MeetingSummary {
   id: string;
@@ -9,13 +13,22 @@ export interface MeetingSummary {
   error_code: string | null;
   media_format: string;
   created_at: string;
+  asr_status: StageStatus;
+  diarization_status: StageStatus;
+  diarization_error_code: string | null;
+  analysis_status: StageStatus;
 }
+
+export type StatusEvent = Pick<
+  MeetingSummary, "status" | "error_code" | "asr_status" | "diarization_status" | "analysis_status"
+>;
 
 export interface Segment {
   idx: number;
   start_ms: number;
   end_ms: number;
   speaker: string;
+  speaker_source: "asr" | "diarization" | "manual";
   language: string | null;
   text: string;
 }
@@ -63,12 +76,12 @@ export async function getMeeting(id: string) {
   return json<MeetingDetail>(await fetch(`/api/meetings/${id}`));
 }
 
-export function subscribeStatus(id: string, onStatus: (s: Status) => void): () => void {
+export function subscribeStatus(id: string, onEvent: (e: StatusEvent) => void): () => void {
   const es = new EventSource(`/api/meetings/${id}/events`);
   es.addEventListener("status", (e) => {
-    const status = JSON.parse((e as MessageEvent).data).status as Status;
-    onStatus(status);
-    if (status === "done" || status === "failed") es.close();
+    const event = JSON.parse((e as MessageEvent).data) as StatusEvent;
+    onEvent(event);
+    if (event.status === "done" || event.status === "failed") es.close();
   });
   return () => es.close();
 }

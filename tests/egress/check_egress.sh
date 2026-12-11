@@ -41,9 +41,17 @@ expect_nets() { # service, expected space-separated sorted list
 expect_nets worker "ai app"
 expect_nets api "app"
 expect_nets db "app"
+# Optional AI services (compose profile "ai"): only on the internal ai network.
+OPTIONAL_AI=()
+for svc in diarization; do
+  if [[ -n "$(docker compose ps -q "$svc" 2>/dev/null)" ]]; then
+    expect_nets "$svc" "ai"
+    OPTIONAL_AI+=("$svc")
+  fi
+done
 
 echo "== 3. no egress from containers"
-for svc in api worker db; do
+for svc in api worker db "${OPTIONAL_AI[@]}"; do
   cid=$(docker compose ps -q "$svc")
   if [[ -z "$cid" ]]; then echo "FAIL $svc: not running"; fail=1; continue; fi
   if out=$(run_probe "container:$cid"); then echo "PASS $svc: $out"; else echo "FAIL $svc: $out"; fail=1; fi
