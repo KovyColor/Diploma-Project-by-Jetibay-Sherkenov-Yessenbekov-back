@@ -70,6 +70,11 @@ jobs:
     name: Docker Compose end-to-end + zero-egress
     runs-on: ubuntu-latest
     needs: [python, web]
+    env:
+      # Bootstrap Administrator for the smoke test; not a real secret, the stack lives
+      # only for this job. Must be set: the image has no default password (NFR-12).
+      ADMIN_LOGIN: admin
+      ADMIN_PASSWORD: ci-only-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v5
       - name: Build images

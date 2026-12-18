@@ -40,10 +40,63 @@ export interface MeetingDetail extends MeetingSummary {
   segments: Segment[];
 }
 
+export type Role = "administrator" | "member" | "viewer" | "auditor";
+export const ROLES: Role[] = ["administrator", "member", "viewer", "auditor"];
+
+export interface Me {
+  id: string;
+  workspace_id: string;
+  workspace_name: string;
+  login: string;
+  display_name: string;
+  role: Role;
+}
+
+export interface UserRow {
+  id: string;
+  login: string;
+  display_name: string;
+  role: Role;
+  is_active: boolean;
+  locked: boolean;
+  created_at: string;
+}
+
+export interface AuditEvent {
+  id: number;
+  at: string;
+  actor_id: string | null;
+  actor_login: string | null;
+  action: string;
+  object_type: string | null;
+  object_id: string | null;
+  details: Record<string, unknown>;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string) {
     super(code);
   }
+}
+
+// Called when the server says the session is missing or expired (FR-14).
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+// ADR-001: state-changing requests carry this header (CSRF protection);
+// the session itself is an HttpOnly cookie that JavaScript never sees.
+const CSRF = { "X-CSRF-Protection": "1" };
+
+function send(url: string, method: string, body?: unknown): Promise<Response> {
+  const isForm = body instanceof FormData;
+  return fetch(url, {
+    method,
+    credentials: "same-origin",
+    headers: isForm || body === undefined ? CSRF : { ...CSRF, "Content-Type": "application/json" },
+    body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
+  });
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -55,9 +108,48 @@ async function json<T>(res: Response): Promise<T> {
     } catch {
       /* not JSON */
     }
+    if (res.status === 401 && code !== "invalid_credentials") onUnauthorized();
     throw new ApiError(res.status, code);
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+export async function login(loginName: string, password: string) {
+  return json<Me>(await send("/api/auth/login", "POST", { login: loginName, password }));
+}
+
+export async function logout() {
+  return json<void>(await send("/api/auth/logout", "POST"));
+}
+
+/** The signed-in user, or null without a valid session. */
+export async function getMe(): Promise<Me | null> {
+  const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+  if (res.status === 401) return null;
+  return json<Me>(res);
+}
+
+export async function listUsers() {
+  return json<UserRow[]>(await fetch("/api/users"));
+}
+
+export async function createUser(u: {
+  login: string; display_name: string; password: string; role: Role;
+}) {
+  return json<UserRow>(await send("/api/users", "POST", u));
+}
+
+export async function updateUser(
+  id: string,
+  patch: Partial<{ role: Role; is_active: boolean; unlock: boolean; password: string }>,
+) {
+  return json<UserRow>(await send(`/api/users/${id}`, "PATCH", patch));
+}
+
+export async function listAudit(action?: string) {
+  const q = action ? `?action=${encodeURIComponent(action)}` : "";
+  return json<AuditEvent[]>(await fetch(`/api/audit${q}`));
 }
 
 export async function uploadMeeting(title: string, consent: boolean, file: File) {
@@ -65,7 +157,7 @@ export async function uploadMeeting(title: string, consent: boolean, file: File)
   form.append("title", title);
   form.append("consent", String(consent));
   form.append("file", file);
-  return json<MeetingSummary>(await fetch("/api/meetings", { method: "POST", body: form }));
+  return json<MeetingSummary>(await send("/api/meetings", "POST", form));
 }
 
 export async function listMeetings() {

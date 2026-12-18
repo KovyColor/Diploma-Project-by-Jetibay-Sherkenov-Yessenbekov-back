@@ -29,3 +29,13 @@ button.link { background: none; color: #0a66c2; padding: 0; text-align: left; }
 .stage.failed span { color: #b42318; }
 .stage.running span, .stage.pending span { color: #9a6700; }
 .stage.not_started span, .stage.not_configured span, .stage.skipped span { color: #6e7781; }
+
+.who { display: flex; gap: .6rem; align-items: center; margin-left: auto; font-size: .9rem; }
+input[type="password"] { padding: .45rem; border: 1px solid #ccc; border-radius: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; margin-bottom: 1rem; }
+th, td { text-align: left; padding: .35rem .4rem; border-bottom: 1px solid #eee; }
+tr.inactive td { color: #9aa0a6; }
+td button.link { margin-right: .6rem; }
+form.inline { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+form.inline h3 { width: 100%; margin: 0; font-size: 1rem; }
+form.inline input, form.inline select { padding: .4rem; border: 1px solid #ccc; border-radius: 6px; }
