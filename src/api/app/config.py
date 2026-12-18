@@ -12,6 +12,11 @@ class Settings:
     max_upload_bytes: int
     migrations_dir: Path
     worker_stale_after_s: int
+    # ADR-001: the session cookie is Secure unless explicitly switched off for
+    # a plain-HTTP demo on a host that browsers do not treat as localhost.
+    cookie_secure: bool
+    # NFR-08: uploads per user per hour before HTTP 429.
+    uploads_per_hour: int
 
 
 def get_settings() -> Settings:
@@ -27,4 +32,6 @@ def get_settings() -> Settings:
         ),
         # A worker whose heartbeat is older than this is shown as stale.
         worker_stale_after_s=int(os.environ.get("WORKER_STALE_AFTER_S", "120")),
+        cookie_secure=os.environ.get("COOKIE_SECURE", "true").lower() not in ("0", "false", "no"),
+        uploads_per_hour=int(os.environ.get("UPLOADS_PER_HOUR", "20")),
     )

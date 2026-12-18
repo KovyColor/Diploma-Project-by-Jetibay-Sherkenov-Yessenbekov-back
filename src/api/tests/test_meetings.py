@@ -17,9 +17,9 @@ def test_health(client) -> None:
     assert client.get("/readyz").json() == {"status": "ready"}
 
 
-def test_upload_stores_file_and_enqueues_job_atomically(client, db, media_dir: Path) -> None:
+def test_upload_stores_file_and_enqueues_job_atomically(member, db, media_dir: Path) -> None:
     data = make_wav()
-    r = _upload(client, data)
+    r = _upload(member, data)
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["status"] == "queued" and body["media_format"] == "wav"
@@ -40,27 +40,27 @@ def test_upload_stores_file_and_enqueues_job_atomically(client, db, media_dir: P
     assert consent is True and job_status == "pending"
 
 
-def test_upload_without_consent_is_refused(client, db, media_dir: Path) -> None:
-    r = _upload(client, make_wav(), consent="false")
+def test_upload_without_consent_is_refused(member, db, media_dir: Path) -> None:
+    r = _upload(member, make_wav(), consent="false")
     assert r.status_code == 422 and r.json()["detail"] == "consent_required"
     assert db.execute("SELECT count(*) FROM meetings").fetchone() == (0,)
     assert not media_dir.exists() or list(media_dir.iterdir()) == []
 
 
-def test_spoofed_extension_is_refused(client, db) -> None:
-    r = _upload(client, b"MZ\x90\x00 this is an exe", name="evil.wav")
+def test_spoofed_extension_is_refused(member, db) -> None:
+    r = _upload(member, b"MZ\x90\x00 this is an exe", name="evil.wav")
     assert r.status_code == 415
     assert db.execute("SELECT count(*) FROM jobs").fetchone() == (0,)
 
 
-def test_too_large_file_is_refused(client, media_dir: Path) -> None:
-    r = _upload(client, make_wav(seconds=60))  # ~1.9 MB > 1 MB test limit
+def test_too_large_file_is_refused(member, media_dir: Path) -> None:
+    r = _upload(member, make_wav(seconds=60))  # ~1.9 MB > 1 MB test limit
     assert r.status_code == 413
     assert list(media_dir.iterdir()) == []
 
 
-def test_meeting_detail_contains_transcript(client, db) -> None:
-    mid = _upload(client, make_wav()).json()["id"]
+def test_meeting_detail_contains_transcript(member, db) -> None:
+    mid = _upload(member, make_wav()).json()["id"]
     db.execute(
         "INSERT INTO transcript_segments (meeting_id, idx, start_ms, end_ms, speaker, text)"
         " VALUES (%s, 0, 0, 1000, 'SPEAKER_00', 'Сәлем')",
@@ -71,42 +71,42 @@ def test_meeting_detail_contains_transcript(client, db) -> None:
         " diarization_error_code = 'diarization_unreachable' WHERE id = %s",
         (mid,),
     )
-    detail = client.get(f"/api/meetings/{mid}").json()
+    detail = member.get(f"/api/meetings/{mid}").json()
     assert detail["status"] == "done"
     assert detail["segments"][0]["text"] == "Сәлем"
     assert detail["segments"][0]["speaker_source"] == "asr"
     # The transcript is shown even though diarization failed, with the reason.
     assert detail["diarization_status"] == "failed"
     assert detail["diarization_error_code"] == "diarization_unreachable"
-    assert [m["id"] for m in client.get("/api/meetings").json()] == [mid]
+    assert [m["id"] for m in member.get("/api/meetings").json()] == [mid]
 
 
-def test_unknown_meeting_is_404(client) -> None:
-    r = client.get("/api/meetings/00000000-0000-0000-0000-000000000000")
+def test_unknown_meeting_is_404(member) -> None:
+    r = member.get("/api/meetings/00000000-0000-0000-0000-000000000000")
     assert r.status_code == 404
 
 
-def test_events_stream_reports_final_status(client, db) -> None:
-    mid = _upload(client, make_wav()).json()["id"]
+def test_events_stream_reports_final_status(member, db) -> None:
+    mid = _upload(member, make_wav()).json()["id"]
     db.execute("UPDATE meetings SET status = 'done' WHERE id = %s", (mid,))
-    with client.stream("GET", f"/api/meetings/{mid}/events") as r:
+    with member.stream("GET", f"/api/meetings/{mid}/events") as r:
         assert r.headers["content-type"].startswith("text/event-stream")
         text = "".join(r.iter_text())
     assert '"status": "done"' in text
     assert '"diarization_status": "pending"' in text
 
 
-def test_diagnostics_reports_queue_and_workers_without_secrets(client, db) -> None:
-    _upload(client, make_wav())
+def test_diagnostics_reports_queue_and_workers_without_secrets(member, admin, db) -> None:
+    _upload(member, make_wav())
     db.execute(
         "INSERT INTO workers (id, engines) VALUES"
         ' (\'w-live\', \'{"asr": {"engine": "fake", "status": "ok"}}\'),'
         " ('w-dead', '{}')"
     )
     db.execute("UPDATE workers SET last_seen_at = now() - interval '1 hour' WHERE id = 'w-dead'")
-    d = client.get("/api/diagnostics").json()
+    d = admin.get("/api/diagnostics").json()
     assert d["database"]["ok"] is True
-    assert "002_pipeline_stages.sql" in d["database"]["migrations"]
+    assert "003_auth.sql" in d["database"]["migrations"]
     assert d["queue"] == {"pending": 1, "running": 0, "done": 0, "failed": 0}
     by_id = {w["id"]: w for w in d["workers"]}
     assert by_id["w-live"]["stale"] is False and by_id["w-dead"]["stale"] is True

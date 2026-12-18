@@ -44,9 +44,11 @@ def enqueue(db: psycopg.Connection, media_dir: Path):
         data = make_wav(seconds)
         (media_dir / name).write_bytes(data)
         mid = db.execute(
-            "INSERT INTO meetings (title, original_filename, media_path, media_format,"
-            " media_size_bytes, media_sha256, consent_confirmed_at)"
-            " VALUES ('t', 'a.wav', %s, 'wav', %s, repeat('0', 64), now()) RETURNING id",
+            "WITH w AS (INSERT INTO workspaces (name) VALUES ('w') RETURNING id)"
+            " INSERT INTO meetings (workspace_id, title, original_filename, media_path,"
+            " media_format, media_size_bytes, media_sha256, consent_confirmed_at)"
+            " SELECT w.id, 't', 'a.wav', %s, 'wav', %s, repeat('0', 64), now() FROM w"
+            " RETURNING id",
             (name, len(data)),
         ).fetchone()[0]
         jid = db.execute(

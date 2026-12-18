@@ -1,5 +1,6 @@
 import io
 import os
+import uuid
 import wave
 from pathlib import Path
 
@@ -36,9 +37,72 @@ def db(media_dir: Path):
         yield conn
 
 
+PASSWORD = "correct horse battery staple"
+# The session cookie is Secure, so the test client talks "https"; every
+# state-changing request carries the CSRF header like the web client does.
+CLIENT_KW = {"base_url": "https://testserver", "headers": {"X-CSRF-Protection": "1"}}
+
+
 @pytest.fixture()
 def client(db) -> TestClient:
+    """An anonymous client. Entering it runs the lifespan, i.e. the migrations."""
     from app.main import app
 
-    with TestClient(app) as c:  # runs the lifespan, i.e. the migrations
+    with TestClient(app, **CLIENT_KW) as c:
         yield c
+
+
+def insert_workspace(db, name: str = "Workspace A") -> uuid.UUID:
+    return db.execute("INSERT INTO workspaces (name) VALUES (%s) RETURNING id", (name,)).fetchone()[
+        0
+    ]
+
+
+@pytest.fixture()
+def workspace(client, db) -> uuid.UUID:
+    return insert_workspace(db)
+
+
+@pytest.fixture()
+def make_user(db, workspace):
+    from app.auth import hash_password
+
+    hashed = hash_password(PASSWORD)  # hashed once: Argon2id is slow on purpose
+    counter = iter(range(1000))
+
+    def _make(role: str, ws: uuid.UUID | None = None, login: str | None = None) -> dict:
+        login = login or f"{role}{next(counter)}"
+        uid = db.execute(
+            "INSERT INTO users (workspace_id, login, display_name, password_hash, role)"
+            " VALUES (%s, %s, %s, %s, %s) RETURNING id",
+            (ws or workspace, login, login.title(), hashed, role),
+        ).fetchone()[0]
+        return {"id": uid, "login": login, "workspace_id": ws or workspace}
+
+    return _make
+
+
+@pytest.fixture()
+def as_role(client, make_user):
+    """as_role("viewer") -> a client signed in as a new viewer."""
+    from app.main import app
+
+    def _as(role: str, ws: uuid.UUID | None = None) -> TestClient:
+        u = make_user(role, ws)
+        c = TestClient(app, **CLIENT_KW)
+        r = c.post("/api/auth/login", json={"login": u["login"], "password": PASSWORD})
+        assert r.status_code == 200, r.text
+        c.user = u
+        return c
+
+    return _as
+
+
+@pytest.fixture()
+def member(as_role) -> TestClient:
+    return as_role("member")
+
+
+@pytest.fixture()
+def admin(as_role) -> TestClient:
+    return as_role("administrator")
