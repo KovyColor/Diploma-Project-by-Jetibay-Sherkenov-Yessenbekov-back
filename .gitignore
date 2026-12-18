@@ -37,3 +37,5 @@ Thumbs.db
 .idea/
 *.swp
 *.log
+*.egg-info/
+*.tsbuildinfo
