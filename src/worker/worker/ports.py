@@ -24,8 +24,41 @@ class Transcription:
     model: str
 
 
+@dataclass(frozen=True)
+class SpeakerTurn:
+    """One turn of a diarization result: who speaks from start_ms to end_ms."""
+
+    start_ms: int
+    end_ms: int
+    speaker: str
+
+
+@dataclass(frozen=True)
+class Diarization:
+    turns: list[SpeakerTurn]
+    engine: str
+    model: str
+
+
 class Transcriber(Protocol):
+    engine: str
+    model: str
+
     def transcribe(self, audio_path: Path) -> Transcription: ...
+
+
+class Diarizer(Protocol):
+    """WRK-04: speaker diarization. Implemented by the pyannote HTTP adapter
+    (adapters/diarization_http.py) and by FakeDiarizer for tests and CI."""
+
+    engine: str
+    model: str
+
+    def diarize(self, audio_path: Path, relative_path: str) -> Diarization: ...
+
+    def health(self) -> str:
+        """'ok', 'not_configured' or a short machine-readable problem code."""
+        ...
 
 
 class EngineError(Exception):

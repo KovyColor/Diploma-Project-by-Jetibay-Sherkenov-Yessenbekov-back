@@ -1,7 +1,8 @@
 """End-to-end smoke test of the running stack (docker compose up).
 
 Goes through the edge proxy exactly like the browser does:
-  upload a WAV -> job in PostgreSQL -> worker (fake ASR) -> SSE "done" -> transcript.
+  upload a WAV -> PostgreSQL job -> worker (fake ASR + fake diarization) -> SSE "done"
+  -> transcript with Speaker N labels -> /api/diagnostics.
 Standard library only, so it runs on any CI runner.
 
     python tests/e2e/smoke.py [--base-url http://127.0.0.1:8080]
@@ -109,7 +110,24 @@ def main() -> None:
         detail = json.load(r)
     segs = detail["segments"]
     check(len(segs) == 3 and segs[-1]["end_ms"] == 12000, "transcript has 3 segments over 12 s")
-    check(all(s["speaker"].startswith("SPEAKER_") for s in segs), "segments carry speaker labels")
+    check(
+        [s["speaker"] for s in segs] == ["Speaker 1", "Speaker 2", "Speaker 2"],
+        "diarization (fake) relabelled segments by overlap as Speaker N",
+    )
+    check(
+        {s["speaker_source"] for s in segs} == {"diarization"}
+        and (detail["asr_status"], detail["diarization_status"]) == ("done", "done"),
+        "stage statuses: asr done, diarization done",
+    )
+
+    with urllib.request.urlopen(f"{base}/api/diagnostics", timeout=10) as r:
+        diag = json.load(r)
+    live = [w for w in diag["workers"] if not w["stale"]]
+    check(
+        bool(live) and live[0]["engines"]["diarization"]["status"] == "ok",
+        "diagnostics: a live worker reports its engines",
+    )
+    check("password" not in json.dumps(diag).lower(), "diagnostics contain no secrets")
     print("E2E smoke test passed")
 
 

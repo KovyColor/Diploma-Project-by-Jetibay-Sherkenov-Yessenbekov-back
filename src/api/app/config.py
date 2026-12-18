@@ -11,6 +11,7 @@ class Settings:
     media_dir: Path
     max_upload_bytes: int
     migrations_dir: Path
+    worker_stale_after_s: int
 
 
 def get_settings() -> Settings:
@@ -24,4 +25,6 @@ def get_settings() -> Settings:
                 str(Path(__file__).resolve().parents[2] / "db" / "migrations"),
             )
         ),
+        # A worker whose heartbeat is older than this is shown as stale.
+        worker_stale_after_s=int(os.environ.get("WORKER_STALE_AFTER_S", "120")),
     )

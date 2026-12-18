@@ -23,6 +23,11 @@ def test_upload_stores_file_and_enqueues_job_atomically(client, db, media_dir: P
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["status"] == "queued" and body["media_format"] == "wav"
+    assert (body["asr_status"], body["diarization_status"], body["analysis_status"]) == (
+        "pending",
+        "pending",
+        "not_started",
+    )
 
     row = db.execute(
         "SELECT m.media_path, m.media_sha256, m.consent_confirmed_at IS NOT NULL, j.status"
@@ -61,10 +66,18 @@ def test_meeting_detail_contains_transcript(client, db) -> None:
         " VALUES (%s, 0, 0, 1000, 'SPEAKER_00', 'Сәлем')",
         (mid,),
     )
-    db.execute("UPDATE meetings SET status = 'done' WHERE id = %s", (mid,))
+    db.execute(
+        "UPDATE meetings SET status = 'done', asr_status = 'done', diarization_status = 'failed',"
+        " diarization_error_code = 'diarization_unreachable' WHERE id = %s",
+        (mid,),
+    )
     detail = client.get(f"/api/meetings/{mid}").json()
     assert detail["status"] == "done"
     assert detail["segments"][0]["text"] == "Сәлем"
+    assert detail["segments"][0]["speaker_source"] == "asr"
+    # The transcript is shown even though diarization failed, with the reason.
+    assert detail["diarization_status"] == "failed"
+    assert detail["diarization_error_code"] == "diarization_unreachable"
     assert [m["id"] for m in client.get("/api/meetings").json()] == [mid]
 
 
@@ -80,3 +93,21 @@ def test_events_stream_reports_final_status(client, db) -> None:
         assert r.headers["content-type"].startswith("text/event-stream")
         text = "".join(r.iter_text())
     assert '"status": "done"' in text
+    assert '"diarization_status": "pending"' in text
+
+
+def test_diagnostics_reports_queue_and_workers_without_secrets(client, db) -> None:
+    _upload(client, make_wav())
+    db.execute(
+        "INSERT INTO workers (id, engines) VALUES"
+        ' (\'w-live\', \'{"asr": {"engine": "fake", "status": "ok"}}\'),'
+        " ('w-dead', '{}')"
+    )
+    db.execute("UPDATE workers SET last_seen_at = now() - interval '1 hour' WHERE id = 'w-dead'")
+    d = client.get("/api/diagnostics").json()
+    assert d["database"]["ok"] is True
+    assert "002_pipeline_stages.sql" in d["database"]["migrations"]
+    assert d["queue"] == {"pending": 1, "running": 0, "done": 0, "failed": 0}
+    by_id = {w["id"]: w for w in d["workers"]}
+    assert by_id["w-live"]["stale"] is False and by_id["w-dead"]["stale"] is True
+    assert by_id["w-live"]["engines"]["asr"]["status"] == "ok"
